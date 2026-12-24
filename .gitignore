@@ -9,6 +9,8 @@ Thumbs.db
 *.jks
 *.keystore
 apps/mobile/android/key.properties
+apps/mobile/android/local.properties
+apps/mobile/android/app/src/main/java/
 apps/mobile/keys/
 apps/mobile/.dart_tool/
 apps/mobile/build/

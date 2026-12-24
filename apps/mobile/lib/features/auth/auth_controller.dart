@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
-import '../core/api_client.dart';
-import '../core/config.dart';
-import '../core/secure_store.dart';
-import '../core/ws_client.dart';
+import '../../core/api_client.dart';
+import '../../core/config.dart';
+import '../../core/secure_store.dart';
+import '../../core/ws_client.dart';
 
 enum AuthStatus { loading, locked, unauthenticated, authenticated }
 
@@ -117,7 +117,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       final canCheck = await _localAuth.canCheckBiometrics || await _localAuth.isDeviceSupported();
       if (!canCheck) {
-        state = AuthState(status: AuthStatus.unauthenticated, biometricEnabled: false);
+        state = const AuthState(status: AuthStatus.unauthenticated, biometricEnabled: false);
         return false;
       }
       final ok = await _localAuth.authenticate(
