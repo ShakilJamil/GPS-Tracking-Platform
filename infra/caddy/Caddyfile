@@ -1,0 +1,28 @@
+# TLS termination reverse proxy for API, WebSocket, and Admin SPA (free automatic Let's Encrypt)
+# Replace api.example.com and admin.example.com with the client's domain.
+
+api.example.com {
+    encode gzip zstd
+    reverse_proxy api:3000 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto https
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+}
+
+admin.example.com {
+    encode gzip zstd
+    root * /srv/admin
+    try_files {path} /index.html
+    file_server
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+    }
+}
