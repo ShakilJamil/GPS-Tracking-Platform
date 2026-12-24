@@ -75,7 +75,18 @@ jobs:
           else
             echo "No signing secrets set; building release APK with fallback signing for smoke test."
           fi
-      - run: flutter build apk --release
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          if ! flutter build apk --release 2>&1 | tee /tmp/apk-build.log; then
+            {
+              echo "### APK build failure log (tail)"
+              echo '```'
+              tail -n 120 /tmp/apk-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: pathik-track-release-apk
