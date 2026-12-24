@@ -59,7 +59,7 @@ export class TcpGatewayServer {
 
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(this.opts.port, this.opts.host, () => {
+      server.listen(this.opts.port, this.opts.host, 4096, () => {
         server.off("error", reject);
         resolve();
       });
