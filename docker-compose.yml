@@ -32,6 +32,69 @@ services:
       timeout: 3s
       retries: 10
 
+  gateway:
+    profiles: ["full"]
+    build:
+      context: .
+      target: gateway
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      REDIS_URL: redis://redis:6379
+      GATEWAY_NODE_ID: gw-1
+      GATEWAY_TCP_PORT: 5023
+      GATEWAY_HEALTH_PORT: 9101
+      GATEWAY_ALLOWLIST_MODE: open-dev-only
+      GATEWAY_ALLOW_SIMULATOR: "true"
+      GATEWAY_ENABLED_PROTOCOLS: sim-v1
+    ports:
+      - "5023:5023"
+      - "9101:9101"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  ingest:
+    profiles: ["full"]
+    build:
+      context: .
+      target: ingest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://gps_app:gps_dev_password@postgres:5432/gps_platform
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://gps_app:gps_dev_password@postgres:5432/gps_platform
+      REDIS_URL: redis://redis:6379
+      API_PORT: 3000
+      MAP_STYLE_URL: https://tiles.openfreemap.org/styles/liberty
+      EXPORTS_DIR: /data/exports
+    ports:
+      - "3000:3000"
+    volumes:
+      - exportsdata:/data/exports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   pgdata:
   redisdata:
+  exportsdata:
+

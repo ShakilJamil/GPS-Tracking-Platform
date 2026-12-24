@@ -10,14 +10,15 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "npm run build --workspace=@gps/shared-types && npm run build --workspace=@gps/protocol-sim && npm run build --workspace=@gps/gateway && npm run build --workspace=@gps/ingest",
-    "typecheck": "npm run typecheck --workspace=@gps/shared-types && npm run typecheck --workspace=@gps/protocol-sim && npm run typecheck --workspace=@gps/gateway && npm run typecheck --workspace=@gps/ingest",
+    "build": "npm run build --workspace=@gps/shared-types && npm run build --workspace=@gps/protocol-sim && npm run build --workspace=@gps/gateway && npm run build --workspace=@gps/ingest && npm run build --workspace=@gps/api",
+    "typecheck": "npm run typecheck --workspace=@gps/shared-types && npm run typecheck --workspace=@gps/protocol-sim && npm run typecheck --workspace=@gps/gateway && npm run typecheck --workspace=@gps/ingest && npm run typecheck --workspace=@gps/api",
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate": "npm run migrate --workspace=@gps/ingest",
     "sim": "npm run sim --workspace=@gps/protocol-sim",
     "demo": "node scripts/phase1-demo.mjs",
-    "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared-types/dist','packages/protocol-sim/dist','apps/gateway/dist','apps/ingest/dist']) fs.rmSync(p,{recursive:true,force:true});\""
+    "demo:phase2": "node scripts/phase2-demo.mjs",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared-types/dist','packages/protocol-sim/dist','apps/gateway/dist','apps/ingest/dist','apps/api/dist']) fs.rmSync(p,{recursive:true,force:true});\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
