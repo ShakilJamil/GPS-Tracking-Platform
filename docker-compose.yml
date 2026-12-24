@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: timescale/timescaledb-ha:pg16
+    container_name: gps-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gps_platform
+      POSTGRES_USER: gps_app
+      POSTGRES_PASSWORD: gps_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/home/postgres/pgdata/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gps_app -d gps_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: gps-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:

@@ -1,0 +1,27 @@
+{
+  "name": "gps-tracking-platform",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspace=@gps/shared-types && npm run build --workspace=@gps/protocol-sim && npm run build --workspace=@gps/gateway && npm run build --workspace=@gps/ingest",
+    "typecheck": "npm run typecheck --workspace=@gps/shared-types && npm run typecheck --workspace=@gps/protocol-sim && npm run typecheck --workspace=@gps/gateway && npm run typecheck --workspace=@gps/ingest",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "migrate": "npm run migrate --workspace=@gps/ingest",
+    "sim": "npm run sim --workspace=@gps/protocol-sim",
+    "demo": "node scripts/phase1-demo.mjs",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared-types/dist','packages/protocol-sim/dist','apps/gateway/dist','apps/ingest/dist']) fs.rmSync(p,{recursive:true,force:true});\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
