@@ -5,7 +5,8 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 ## Status
 - **Phase 0**: Approved architecture, ERD, API contract, risks, estimate.
 - **Phase 1**: Monorepo scaffold, `DeviceProtocol` interface, simulator-only protocol (`sim-v1`) + TCP simulator, standalone TCP device gateway, Redis Streams ingest worker, PostgreSQL + PostGIS + TimescaleDB schema & migration runner.
-- **Phase 2 (current)**: NestJS Core API (`apps/api`) — email+password auth (Argon2id), lockout, rotating refresh tokens w/ reuse detection, step-up tokens, admin-issued one-time password resets, in-app account deletion, RBAC + Postgres RLS cross-tenant guards, device claim/SIM/vehicle CRUD + swap history, live/history/trips endpoints with open `geo:`/`openstreetmap.org` links, `/ws/v1` WebSocket server (first-frame JWT auth, tenant/vehicle scope, throttling), multi-target `Dockerfile` + Compose `full` profile.
+- **Phase 2**: NestJS Core API (`apps/api`) — email+password auth (Argon2id), lockout, rotating refresh tokens w/ reuse detection, step-up tokens, admin-issued one-time password resets, in-app account deletion, RBAC + Postgres RLS cross-tenant guards, device claim/SIM/vehicle CRUD + swap history, live/history/trips endpoints with open `geo:`/`openstreetmap.org` links, `/ws/v1` WebSocket server (first-frame JWT auth, tenant/vehicle scope, throttling), multi-target `Dockerfile` + Compose `full` profile.
+- **Phase 3 (current)**: Flutter mobile app (`apps/mobile`) — email+password login + biometric unlock (`local_auth`), single-flight refresh interceptor, `/ws/v1` first-frame auth WS client, QR IMEI claim (`mobile_scanner`), **MapLibre + OpenFreeMap + visible OSM attribution** live map with grid clustering & "Open in maps app" links (`geo:`/OSM), trip history + animated playback, `en`/`bn` ARB localization, in-app account deletion, and local Android signed-APK Gradle config + `keytool` script.
 
 > **Important**: `sim-v1` is a **simulator-only** protocol (`isSimulator = true`). It is **blocked** in `NODE_ENV=production` and requires `GATEWAY_ALLOW_SIMULATOR=true` in dev. Replace/add real vendor `DeviceProtocol` implementations once device protocol docs and packet captures arrive.
 
@@ -15,6 +16,8 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 - `apps/gateway` — Standalone TCP gateway: framing buffer cap, auth/idle timeouts, per-second rate limiter, IMEI allowlist, presence store, command downlink + serial ACK correlation, `/health` & Prometheus `/metrics`.
 - `apps/ingest` — `0001_init.sql` (PostGIS + TimescaleDB hypertable, compression, retention, RLS, immutable audit log trigger), migration runner, `TelemetryProcessor` (dedup, out-of-order, ignition-off drift suppression, impossible-jump anomaly flag), Redis Streams consumer group worker with DLQ, batched `UNNEST` Postgres repository.
 - `apps/api` — NestJS Core API + `/ws/v1` WebSocket server (email/password Argon2id, refresh rotation, step-up auth, tenant/RBAC guards + RLS wrapper, device/vehicle/SIM CRUD, live/history/trips with open map links).
+- `apps/mobile` — Flutter Android/iOS client (MapLibre + OpenFreeMap, email/password + biometric unlock, QR IMEI claim, clustering, history/playback, `en`/`bn`, signed APK config).
+- `scripts/generate-android-keystore.ps1` — PowerShell helper using JDK `keytool` to create a local release keystore.
 - `scripts/phase1-demo.mjs` — Runnable Phase 1 demo using real TCP sockets + in-memory Redis/PG test doubles.
 - `scripts/phase2-demo.mjs` — Runnable Phase 2 demo using real HTTP + WebSocket against NestJS API + in-memory store.
 
@@ -47,9 +50,27 @@ docker compose --profile full up --build # DB + Redis + gateway + ingest + api
 npm run migrate
 ```
 
-## Known Gaps (Phase 2)
-1. **No real hardware protocol yet**: Pending vendor model/firmware/protocol doc, raw hex captures, and test device.
-2. **Live Docker/PG/Redis execution not run on this host**: `docker`, `psql`, and `redis-server` are not installed locally; SQL DDL, RLS transaction helper, and repository contracts are unit-tested, while live container execution awaits a Docker-enabled host.
-3. **WS broadcast & rate limiter are single-replica in-memory**: Phase 2 `LiveWebSocketServer` and `SlidingWindowLimiter` need Redis PubSub / Redis rate-limit adapter when horizontally scaling `apps/api`.
-4. **No Flutter mobile app / React admin / Command Orchestrator / Geofences / Alerts / Reports yet**: Scheduled for Phases 3–5.
-5. **Load test (10k @ 10 s)**: Deferred to Phase 6.
+### Android Signed APK Build (requires Flutter SDK + Android SDK)
+```powershell
+powershell -File scripts/generate-android-keystore.ps1
+Copy-Item apps/mobile/android/key.properties.example apps/mobile/android/key.properties
+# Edit key.properties with your keystore passwords (gitignored)
+Set-Location apps/mobile
+flutter pub get
+flutter gen-l10n
+flutter test
+$env:REQUIRE_RELEASE_SIGNING="true"
+flutter build apk --release `
+  --dart-define=API_BASE_URL=https://api.example.com/api/v1 `
+  --dart-define=WS_URL=wss://api.example.com/ws/v1 `
+  --dart-define=MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
+```
+
+## Known Gaps (Phase 3)
+1. **Flutter/Android SDK not installed on this host**: JDK 17 (`java`/`keytool`) is installed, but `flutter`, `dart`, `adb`, and `ANDROID_HOME` are absent. Therefore `flutter pub get`, `flutter analyze`, `flutter test`, and `flutter build apk --release` **have not been executed yet** — run them on a machine with Flutter + Android SDK.
+2. **Android native wrapper files**: Run `flutter create --platforms=android --org com.pathiktrack .` inside `apps/mobile/` on a Flutter machine if `MainActivity.kt` / `gradle-wrapper` / launcher icons are needed (our `build.gradle.kts`, `AndroidManifest.xml`, and `key.properties.example` preserve the signing & permission config).
+3. **No real hardware protocol yet**: Pending vendor model/firmware/protocol doc, raw hex captures, and test device.
+4. **Live Docker/PG/Redis not run on this host**: `docker`, `psql`, `redis-server` absent locally.
+5. **Single-replica WS & rate limiter**: Needs Redis PubSub / Redis limiter adapters before scaling `apps/api`.
+6. **Engine cut-off UI intentionally disabled in Phase 3**: Marked "Phase 4" pending the server-side cut-off command orchestrator, TOCTOU guard, and full failure-path test suite.
+7. **Geofences, alerts, reports, React admin web, and 10k load test**: Phases 5–6.
