@@ -16,7 +16,7 @@ dependencies:
   go_router: ^14.6.2
   dio: ^5.7.0
   web_socket_channel: ^3.0.1
-  maplibre_gl: ^0.21.0
+  maplibre_gl: ^0.28.1
   local_auth: ^2.3.0
   flutter_secure_storage: ^9.2.2
   mobile_scanner: ^6.0.2
