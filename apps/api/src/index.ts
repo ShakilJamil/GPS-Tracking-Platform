@@ -12,6 +12,8 @@ import { loadApiConfig, type ApiConfig } from "./config.js";
 import { createApiPool } from "./db.js";
 import { ApiExceptionFilter } from "./errors.js";
 import { PostgresApiDataStore } from "./pg-store.js";
+import type { OpsStorePort } from "./ops-ports.js";
+import { PostgresOpsStore } from "./ops-stores.js";
 import type { ApiDataStore } from "./ports.js";
 import { TokenService } from "./tokens.js";
 import { LiveWebSocketServer } from "./ws-server.js";
@@ -27,8 +29,12 @@ export * from "./crypto.js";
 export * from "./db.js";
 export * from "./errors.js";
 export * from "./fleet.service.js";
+export * from "./geo-eval.js";
 export * from "./map-links.js";
 export * from "./memory-store.js";
+export * from "./ops-ports.js";
+export * from "./ops-stores.js";
+export * from "./ops.service.js";
 export * from "./pg-store.js";
 export * from "./ports.js";
 export * from "./tokens.js";
@@ -40,6 +46,8 @@ export async function createApiServer(deps: {
   commandStore?: CommandStorePort;
   commandTransport?: CommandTransportPort;
   commandOptions?: CommandOrchestratorOptions;
+  opsStore?: OpsStorePort;
+  exportsDir?: string;
 }) {
   const tokens = new TokenService(
     deps.config.JWT_ACCESS_SECRET,
@@ -56,6 +64,8 @@ export async function createApiServer(deps: {
       commandStore: deps.commandStore,
       commandTransport: deps.commandTransport,
       commandOptions: deps.commandOptions,
+      opsStore: deps.opsStore,
+      exportsDir: deps.exportsDir,
       commandBroadcaster: {
         broadcast: (tenantId, cmd) => wsRef?.broadcastTenantEvent(tenantId, "command.updated", cmd),
       },
@@ -91,6 +101,8 @@ async function main(): Promise<void> {
     store,
     commandStore: new PostgresCommandStore(pool),
     commandTransport: new RedisCommandTransport(redis),
+    opsStore: new PostgresOpsStore(pool),
+    exportsDir: process.env.EXPORTS_DIR ?? "./data/exports",
   });
 
   // Periodic sweep for queued expiry and ACK timeouts (no blind retries).

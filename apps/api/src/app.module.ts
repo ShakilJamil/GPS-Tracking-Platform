@@ -20,7 +20,10 @@ import { AdminController } from "./controllers/admin.controller.js";
 import { AuthController } from "./controllers/auth.controller.js";
 import { CommandController } from "./controllers/command.controller.js";
 import { FleetController } from "./controllers/fleet.controller.js";
+import { OpsController } from "./controllers/ops.controller.js";
 import { FleetService } from "./fleet.service.js";
+import type { OpsStorePort } from "./ops-ports.js";
+import { EXPORTS_DIR, OPS_STORE, OpsService } from "./ops.service.js";
 import type { ApiDataStore } from "./ports.js";
 import { TokenService } from "./tokens.js";
 
@@ -43,6 +46,28 @@ const NOOP_CMD_TRANSPORT: CommandTransportPort = {
   dispatch: async () => { throw new Error("CommandTransport not configured"); },
 };
 
+const NOOP_OPS_STORE: OpsStorePort = {
+  createGeofence: async () => { throw new Error("OpsStore not configured"); },
+  getGeofenceById: async () => null,
+  listGeofences: async () => [],
+  updateGeofence: async () => { throw new Error("OpsStore not configured"); },
+  deleteGeofence: async () => {},
+  listAlertRules: async () => [],
+  upsertAlertRule: async () => { throw new Error("OpsStore not configured"); },
+  createAlert: async () => { throw new Error("OpsStore not configured"); },
+  getAlertById: async () => null,
+  listAlerts: async () => [],
+  acknowledgeAlert: async () => { throw new Error("OpsStore not configured"); },
+  createSubscription: async () => { throw new Error("OpsStore not configured"); },
+  getSubscriptionById: async () => null,
+  listSubscriptions: async () => [],
+  updateSubscription: async () => { throw new Error("OpsStore not configured"); },
+  createExportJob: async () => { throw new Error("OpsStore not configured"); },
+  getExportJobById: async () => null,
+  listExportJobs: async () => [],
+  updateExportJob: async () => { throw new Error("OpsStore not configured"); },
+};
+
 @Module({})
 export class AppModule {
   static register(deps: {
@@ -53,6 +78,8 @@ export class AppModule {
     commandTransport?: CommandTransportPort;
     commandOptions?: CommandOrchestratorOptions;
     commandBroadcaster?: CommandEventBroadcaster;
+    opsStore?: OpsStorePort;
+    exportsDir?: string;
   }): DynamicModule {
     const tokens =
       deps.tokens ??
@@ -65,7 +92,7 @@ export class AppModule {
 
     return {
       module: AppModule,
-      controllers: [AuthController, FleetController, AdminController, CommandController],
+      controllers: [AuthController, FleetController, AdminController, CommandController, OpsController],
       providers: [
         Reflector,
         { provide: API_CONFIG, useValue: deps.config },
@@ -76,13 +103,16 @@ export class AppModule {
         { provide: COMMAND_TRANSPORT, useValue: deps.commandTransport ?? NOOP_CMD_TRANSPORT },
         { provide: COMMAND_OPTIONS, useValue: deps.commandOptions ?? {} },
         { provide: COMMAND_BROADCASTER, useValue: deps.commandBroadcaster },
+        { provide: OPS_STORE, useValue: deps.opsStore ?? NOOP_OPS_STORE },
+        { provide: EXPORTS_DIR, useValue: deps.exportsDir ?? "./data/exports" },
         JwtAuthGuard,
         RolesGuard,
         AuthService,
         FleetService,
         CommandOrchestrator,
+        OpsService,
       ],
-      exports: [AuthService, FleetService, TokenService, CommandOrchestrator],
+      exports: [AuthService, FleetService, TokenService, CommandOrchestrator, OpsService],
     };
   }
 }
