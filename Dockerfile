@@ -24,6 +24,7 @@ COPY --from=base /app/package.json /app/package-lock.json ./
 COPY --from=base /app/node_modules ./node_modules
 COPY --from=base /app/packages ./packages
 COPY --from=base /app/apps ./apps
+COPY infra/scripts ./infra/scripts
 
 FROM runtime AS gateway
 EXPOSE 5023 9101

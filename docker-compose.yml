@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: gps_app
       POSTGRES_PASSWORD: gps_dev_password
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/home/postgres/pgdata/data
     healthcheck:
@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
@@ -39,17 +39,19 @@ services:
       target: gateway
     restart: unless-stopped
     environment:
-      NODE_ENV: development
-      REDIS_URL: redis://redis:6379
-      GATEWAY_NODE_ID: gw-1
-      GATEWAY_TCP_PORT: 5023
-      GATEWAY_HEALTH_PORT: 9101
-      GATEWAY_ALLOWLIST_MODE: open-dev-only
-      GATEWAY_ALLOW_SIMULATOR: "true"
-      GATEWAY_ENABLED_PROTOCOLS: sim-v1
+      NODE_ENV: ${NODE_ENV:-development}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      GATEWAY_NODE_ID: ${GATEWAY_NODE_ID:-gw-1}
+      GATEWAY_TCP_PORT: ${GATEWAY_TCP_PORT:-5023}
+      GATEWAY_HEALTH_PORT: ${GATEWAY_HEALTH_PORT:-9101}
+      GATEWAY_ALLOWLIST_MODE: ${GATEWAY_ALLOWLIST_MODE:-open-dev-only}
+      GATEWAY_ALLOW_SIMULATOR: ${GATEWAY_ALLOW_SIMULATOR:-false}
+      GATEWAY_ENABLED_PROTOCOLS: ${GATEWAY_ENABLED_PROTOCOLS:-gt06n}
+      GT06N_CUTOFF_CMD: ${GT06N_CUTOFF_CMD:-DYD,000000#}
+      GT06N_RESTORE_CMD: ${GT06N_RESTORE_CMD:-HFYD,000000#}
     ports:
-      - "5023:5023"
-      - "9101:9101"
+      - "${GATEWAY_TCP_PORT:-5023}:5023"
+      - "127.0.0.1:${GATEWAY_HEALTH_PORT:-9101}:9101"
     depends_on:
       redis:
         condition: service_healthy
@@ -61,9 +63,9 @@ services:
       target: ingest
     restart: unless-stopped
     environment:
-      NODE_ENV: development
-      DATABASE_URL: postgres://gps_app:gps_dev_password@postgres:5432/gps_platform
-      REDIS_URL: redis://redis:6379
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://gps_app:gps_dev_password@postgres:5432/gps_platform}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     depends_on:
       postgres:
         condition: service_healthy
@@ -77,14 +79,17 @@ services:
       target: api
     restart: unless-stopped
     environment:
-      NODE_ENV: development
-      DATABASE_URL: postgres://gps_app:gps_dev_password@postgres:5432/gps_platform
-      REDIS_URL: redis://redis:6379
-      API_PORT: 3000
-      MAP_STYLE_URL: https://tiles.openfreemap.org/styles/liberty
-      EXPORTS_DIR: /data/exports
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL:-postgres://gps_app:gps_dev_password@postgres:5432/gps_platform}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      API_PORT: ${API_PORT:-3000}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-access-secret-change-me-32b}
+      JWT_STEP_UP_SECRET: ${JWT_STEP_UP_SECRET:-dev-only-stepup-secret-change-me-32b}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      MAP_STYLE_URL: ${MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
+      EXPORTS_DIR: ${EXPORTS_DIR:-/data/exports}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${API_PORT:-3000}:3000"
     volumes:
       - exportsdata:/data/exports
     depends_on:
