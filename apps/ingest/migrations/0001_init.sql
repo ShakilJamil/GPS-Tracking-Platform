@@ -26,15 +26,17 @@ CREATE TABLE users (
   tenant_id UUID NOT NULL REFERENCES tenants(id),
   role TEXT NOT NULL CHECK (role IN ('super_admin', 'reseller', 'fleet_owner', 'sub_user')),
   name TEXT NOT NULL,
-  phone TEXT UNIQUE,
-  email TEXT UNIQUE,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  phone TEXT,
   pin_hash TEXT,
   locale TEXT NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'bn')),
+  failed_login_attempts SMALLINT NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
   is_deleted BOOLEAN NOT NULL DEFAULT false,
   deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CHECK (phone IS NOT NULL OR email IS NOT NULL)
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_users_tenant_id ON users(tenant_id);
@@ -203,8 +205,6 @@ CREATE TABLE trips (
   avg_speed_kph REAL NOT NULL DEFAULT 0,
   idle_sec INT NOT NULL DEFAULT 0,
   duration_sec INT NOT NULL DEFAULT 0,
-  start_address TEXT,
-  end_address TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -219,8 +219,7 @@ CREATE TABLE stops (
   end_time TIMESTAMPTZ NOT NULL,
   location GEOGRAPHY(Point, 4326) NOT NULL,
   duration_sec INT NOT NULL DEFAULT 0,
-  ignition_on BOOLEAN NOT NULL DEFAULT false,
-  address TEXT
+  ignition_on BOOLEAN NOT NULL DEFAULT false
 );
 
 CREATE INDEX idx_stops_vehicle_time ON stops(vehicle_id, start_time DESC);
@@ -356,21 +355,23 @@ CREATE TABLE refresh_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE otp_challenges (
+CREATE TABLE password_reset_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  identifier TEXT NOT NULL,
-  code_hash TEXT NOT NULL,
-  attempts SMALLINT NOT NULL DEFAULT 0,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  issued_by UUID NULL REFERENCES users(id),
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE push_tokens (
+-- Generic endpoint store for future self-hosted push (e.g., ntfy / UnifiedPush / Web Push).
+-- No proprietary FCM/APNs tokens are assumed or required.
+CREATE TABLE notification_endpoints (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  platform TEXT NOT NULL CHECK (platform IN ('android', 'ios', 'web')),
-  token TEXT NOT NULL UNIQUE,
+  transport TEXT NOT NULL CHECK (transport IN ('web_push', 'ntfy', 'unified_push')),
+  endpoint TEXT NOT NULL UNIQUE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

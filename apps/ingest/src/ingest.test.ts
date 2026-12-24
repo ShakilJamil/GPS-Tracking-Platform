@@ -228,5 +228,13 @@ describe("PostgresPositionRepository & 0001_init.sql", () => {
     expect(sql).toContain("idx_commands_active_cutoff");
     expect(sql).toContain("trg_audit_logs_immutable");
     expect(sql).toContain("ENABLE ROW LEVEL SECURITY");
+    // OSS override assertions
+    expect(sql).toContain("password_hash TEXT NOT NULL");
+    expect(sql).toContain("email TEXT NOT NULL UNIQUE");
+    expect(sql).toContain("password_reset_tokens");
+    expect(sql).not.toContain("otp_challenges");
+    expect(sql).not.toContain("start_address");
+    expect(sql).not.toContain("end_address");
+    expect(sql).not.toContain("push_tokens");
   });
 });
