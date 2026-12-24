@@ -7,7 +7,8 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 - **Phase 1**: Monorepo scaffold, `DeviceProtocol` interface, simulator-only protocol (`sim-v1`) + TCP simulator, standalone TCP device gateway, Redis Streams ingest worker, PostgreSQL + PostGIS + TimescaleDB schema & migration runner.
 - **Phase 2**: NestJS Core API (`apps/api`) — email+password auth (Argon2id), lockout, rotating refresh tokens w/ reuse detection, step-up tokens, admin-issued one-time password resets, in-app account deletion, RBAC + Postgres RLS cross-tenant guards, device claim/SIM/vehicle CRUD + swap history, live/history/trips endpoints with open `geo:`/`openstreetmap.org` links, `/ws/v1` WebSocket server (first-frame JWT auth, tenant/vehicle scope, throttling), multi-target `Dockerfile` + Compose `full` profile.
 - **Phase 3**: Flutter mobile app (`apps/mobile`) — email+password login + biometric unlock (`local_auth`), single-flight refresh interceptor, `/ws/v1` first-frame auth WS client, QR IMEI claim (`mobile_scanner`), **MapLibre + OpenFreeMap + visible OSM attribution** live map with grid clustering & "Open in maps app" links (`geo:`/OSM), trip history + animated playback, `en`/`bn` ARB localization, in-app account deletion, and local Android signed-APK Gradle config + `keytool` script.
-- **Phase 4 (current)**: Safety-critical **Commands & Engine Cut-off Orchestrator** (`CommandOrchestrator`, `CommandController`, `PostgresCommandStore`, `RedisCommandTransport`, `InMemoryCommandStore`) with double safety gate (request + TOCTOU pre-write), step-up token binding, strict owner/`can_cutoff`/`can_restore` RBAC, idempotency + active cut-off conflict guard, no blind retries, ACK-only success, ACK timeout → `expired` + `relay_state = unknown`, restore preemption, immutable audit log, exhaustive failure-path suite (`command.test.ts`), Flutter `CommandSheet` + `en`/`bn` strings, and `scripts/phase4-demo.mjs`.
+- **Phase 4**: Safety-critical **Commands & Engine Cut-off Orchestrator** (`CommandOrchestrator`, `CommandController`, `PostgresCommandStore`, `RedisCommandTransport`, `InMemoryCommandStore`) with double safety gate (request + TOCTOU pre-write), step-up token binding, strict owner/`can_cutoff`/`can_restore` RBAC, idempotency + active cut-off conflict guard, no blind retries, ACK-only success, ACK timeout → `expired` + `relay_state = unknown`, restore preemption, immutable audit log, exhaustive failure-path suite (`command.test.ts`), Flutter `CommandSheet` + `en`/`bn` strings, and `scripts/phase4-demo.mjs`.
+- **Phase 5 (current)**: Geofences (circle + polygon evaluator + CRUD), Alerts engine (overspeed, ignition, power cut, low battery, geofence enter/exit — buffered points ignored) + inbox/ack, Admin subscriptions CRUD, real **Excel (`.xlsx`)** via `exceljs` + **Bangla-safe UTF-8 print-to-PDF HTML** exports (stored locally, path-traversal safe, zero cloud S3), and **React + Vite + MapLibre/OpenFreeMap Admin Web SPA** (`apps/admin`) with `en`/`bn` toggle.
 
 > **Important**: `sim-v1` is a **simulator-only** protocol (`isSimulator = true`). It is **blocked** in `NODE_ENV=production` and requires `GATEWAY_ALLOW_SIMULATOR=true` in dev. Replace/add real vendor `DeviceProtocol` implementations once device protocol docs and packet captures arrive.
 
@@ -16,7 +17,8 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 - `packages/protocol-sim` — Simulator-only framed binary protocol (`sim-v1`, CRC-16/CCITT-FALSE), `SimulatedDevice`, CLI simulator.
 - `apps/gateway` — Standalone TCP gateway: framing buffer cap, auth/idle timeouts, per-second rate limiter, IMEI allowlist, presence store, command downlink + serial ACK correlation, `/health` & Prometheus `/metrics`.
 - `apps/ingest` — `0001_init.sql` (PostGIS + TimescaleDB hypertable, compression, retention, RLS, immutable audit log trigger), migration runner, `TelemetryProcessor` (dedup, out-of-order, ignition-off drift suppression, impossible-jump anomaly flag), Redis Streams consumer group worker with DLQ, batched `UNNEST` Postgres repository.
-- `apps/api` — NestJS Core API + `/ws/v1` WebSocket server (email/password Argon2id, refresh rotation, step-up auth, tenant/RBAC guards + RLS wrapper, device/vehicle/SIM CRUD, live/history/trips with open map links).
+- `apps/api` — NestJS Core API + `/ws/v1` WebSocket server (email/password Argon2id, refresh rotation, step-up auth, tenant/RBAC guards + RLS wrapper, device/vehicle/SIM CRUD, live/history/trips with open map links, cut-off orchestrator, geofences/alerts/reports/subscriptions).
+- `apps/admin` — React + Vite + MapLibre/OpenFreeMap admin web SPA (customers, devices/SIMs, subscriptions, geofences, alerts, Bangla/English reports, audit log).
 - `apps/mobile` — Flutter Android/iOS client (MapLibre + OpenFreeMap, email/password + biometric unlock, QR IMEI claim, clustering, history/playback, `en`/`bn`, signed APK config).
 - `scripts/generate-android-keystore.ps1` — PowerShell helper using JDK `keytool` to create a local release keystore.
 - `scripts/phase1-demo.mjs` — Runnable Phase 1 demo using real TCP sockets + in-memory Redis/PG test doubles.
@@ -42,6 +44,7 @@ npm test
 npm run demo       # Runs Phase 1 demo (in-memory Redis/PG doubles; real TCP sockets)
 npm run demo:phase2 # Runs Phase 2 demo (real HTTP + /ws/v1; in-memory store)
 npm run demo:phase4 # Runs Phase 4 cut-off safety demo (real TCP + gateway + orchestrator)
+npm run demo:phase5 # Runs Phase 5 geofence/alert/XLSX/Bangla report demo
 ```
 
 With Docker (Postgres+PostGIS+TimescaleDB & Redis):
