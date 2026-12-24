@@ -1,0 +1,87 @@
+import "reflect-metadata";
+import type http from "node:http";
+import { NestFactory } from "@nestjs/core";
+import helmet from "helmet";
+import pino from "pino";
+import { AppModule } from "./app.module.js";
+import { loadApiConfig, type ApiConfig } from "./config.js";
+import { createApiPool } from "./db.js";
+import { ApiExceptionFilter } from "./errors.js";
+import { PostgresApiDataStore } from "./pg-store.js";
+import type { ApiDataStore } from "./ports.js";
+import { TokenService } from "./tokens.js";
+import { LiveWebSocketServer } from "./ws-server.js";
+
+export * from "./app.module.js";
+export * from "./auth.guard.js";
+export * from "./auth.service.js";
+export * from "./config.js";
+export * from "./crypto.js";
+export * from "./db.js";
+export * from "./errors.js";
+export * from "./fleet.service.js";
+export * from "./map-links.js";
+export * from "./memory-store.js";
+export * from "./pg-store.js";
+export * from "./ports.js";
+export * from "./tokens.js";
+export * from "./ws-server.js";
+
+export async function createApiServer(deps: { config: ApiConfig; store: ApiDataStore }) {
+  const tokens = new TokenService(
+    deps.config.JWT_ACCESS_SECRET,
+    deps.config.JWT_STEP_UP_SECRET,
+    deps.config.JWT_ACCESS_TTL_S,
+    deps.config.STEP_UP_TTL_S,
+  );
+  const app = await NestFactory.create(
+    AppModule.register({ config: deps.config, store: deps.store, tokens }),
+    { logger: false },
+  );
+  app.use(helmet());
+  app.enableCors({ origin: deps.config.corsOrigins, credentials: true });
+  app.useGlobalFilters(new ApiExceptionFilter());
+  await app.init();
+
+  const httpServer = app.getHttpServer() as http.Server;
+  const wsServer = new LiveWebSocketServer(
+    httpServer,
+    tokens,
+    deps.store,
+    deps.config.WS_THROTTLE_MS,
+  );
+
+  return { app, tokens, wsServer, httpServer };
+}
+
+async function main(): Promise<void> {
+  const config = loadApiConfig();
+  const logger = pino({ level: config.LOG_LEVEL, name: "api" });
+  const pool = createApiPool(config.DATABASE_URL, config.PG_POOL_MAX);
+  const store = new PostgresApiDataStore(pool);
+  const { app, wsServer } = await createApiServer({ config, store });
+
+  await app.listen(config.API_PORT, config.API_HOST);
+  logger.info(
+    { host: config.API_HOST, port: config.API_PORT, mapStyleUrl: config.MAP_STYLE_URL },
+    "Core API and /ws/v1 listening",
+  );
+
+  const shutdown = async (signal: string) => {
+    logger.info({ signal }, "Shutting down API");
+    await wsServer.close();
+    await app.close();
+    await pool.end();
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+const isMain =
+  process.argv[1] !== undefined &&
+  (process.argv[1].endsWith("/dist/index.js") ||
+    process.argv[1].endsWith("\\dist\\index.js"));
+if (isMain) {
+  void main();
+}
