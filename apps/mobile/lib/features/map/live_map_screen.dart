@@ -9,6 +9,7 @@ import '../../core/config.dart';
 import '../../core/map_adapter.dart';
 import '../../core/time_format.dart';
 import '../../l10n/app_localizations.dart';
+import '../commands/command_sheet.dart';
 import 'live_vehicles_provider.dart';
 
 class LiveMapScreen extends ConsumerStatefulWidget {
@@ -313,10 +314,14 @@ class _VehicleBottomCard extends StatelessWidget {
                   label: Text(l10n.viewHistory),
                   onPressed: () => context.push('/vehicles/${vehicle.vehicleId}/history'),
                 ),
-                OutlinedButton.icon(
+                FilledButton.tonalIcon(
                   icon: const Icon(Icons.power_settings_new),
-                  label: Text(l10n.cutoffPhase4),
-                  onPressed: null, // Implemented in Phase 4 with full safety gate + step-up UI
+                  label: Text(l10n.cmdTitle),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => CommandSheet(vehicle: vehicle),
+                  ),
                 ),
               ],
             ),

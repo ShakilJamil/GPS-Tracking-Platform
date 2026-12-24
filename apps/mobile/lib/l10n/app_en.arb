@@ -56,5 +56,20 @@
   "deleteAccountConfirm": "Enter your password to permanently delete your account and scrub personal data.",
   "cancel": "Cancel",
   "confirmDelete": "Delete permanently",
-  "logout": "Sign out"
+  "logout": "Sign out",
+  "cmdTitle": "Engine control",
+  "cmdCutoff": "Cut engine",
+  "cmdRestore": "Restore engine",
+  "cmdCutoffWarning": "Safety warning: cut-off is allowed only when stationary with a fresh GPS fix. Server enforces speed & freshness.",
+  "cmdQueueIfMoving": "Queue briefly if moving/stale (re-checks before sending)",
+  "cmdMethodPin": "PIN",
+  "cmdConfirmCutoff": "I confirm cutting engine power for this vehicle",
+  "cmdConfirmRestore": "I confirm restoring engine power for this vehicle",
+  "cmdBiometricPrompt": "Confirm identity before sending relay command",
+  "cmdStateRequested": "Requested — checking safety gates",
+  "cmdStateQueued": "Queued — waiting for safe GPS fix",
+  "cmdStateSent": "Sent — waiting for device ACK (not yet confirmed)",
+  "cmdStateAcked": "Confirmed by device ACK",
+  "cmdStateFailed": "Command failed / refused",
+  "cmdStateExpiredUnknown": "Expired / outcome unknown — check live status or restore"
 }
