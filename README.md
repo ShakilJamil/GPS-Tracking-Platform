@@ -8,7 +8,8 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 - **Phase 2**: NestJS Core API (`apps/api`) — email+password auth (Argon2id), lockout, rotating refresh tokens w/ reuse detection, step-up tokens, admin-issued one-time password resets, in-app account deletion, RBAC + Postgres RLS cross-tenant guards, device claim/SIM/vehicle CRUD + swap history, live/history/trips endpoints with open `geo:`/`openstreetmap.org` links, `/ws/v1` WebSocket server (first-frame JWT auth, tenant/vehicle scope, throttling), multi-target `Dockerfile` + Compose `full` profile.
 - **Phase 3**: Flutter mobile app (`apps/mobile`) — email+password login + biometric unlock (`local_auth`), single-flight refresh interceptor, `/ws/v1` first-frame auth WS client, QR IMEI claim (`mobile_scanner`), **MapLibre + OpenFreeMap + visible OSM attribution** live map with grid clustering & "Open in maps app" links (`geo:`/OSM), trip history + animated playback, `en`/`bn` ARB localization, in-app account deletion, and local Android signed-APK Gradle config + `keytool` script.
 - **Phase 4**: Safety-critical **Commands & Engine Cut-off Orchestrator** (`CommandOrchestrator`, `CommandController`, `PostgresCommandStore`, `RedisCommandTransport`, `InMemoryCommandStore`) with double safety gate (request + TOCTOU pre-write), step-up token binding, strict owner/`can_cutoff`/`can_restore` RBAC, idempotency + active cut-off conflict guard, no blind retries, ACK-only success, ACK timeout → `expired` + `relay_state = unknown`, restore preemption, immutable audit log, exhaustive failure-path suite (`command.test.ts`), Flutter `CommandSheet` + `en`/`bn` strings, and `scripts/phase4-demo.mjs`.
-- **Phase 5 (current)**: Geofences (circle + polygon evaluator + CRUD), Alerts engine (overspeed, ignition, power cut, low battery, geofence enter/exit — buffered points ignored) + inbox/ack, Admin subscriptions CRUD, real **Excel (`.xlsx`)** via `exceljs` + **Bangla-safe UTF-8 print-to-PDF HTML** exports (stored locally, path-traversal safe, zero cloud S3), and **React + Vite + MapLibre/OpenFreeMap Admin Web SPA** (`apps/admin`) with `en`/`bn` toggle.
+- **Phase 5**: Geofences (circle + polygon evaluator + CRUD), Alerts engine (overspeed, ignition, power cut, low battery, geofence enter/exit — buffered points ignored) + inbox/ack, Admin subscriptions CRUD, real **Excel (`.xlsx`)** via `exceljs` + **Bangla-safe UTF-8 print-to-PDF HTML** exports (stored locally, path-traversal safe, zero cloud S3), and **React + Vite + MapLibre/OpenFreeMap Admin Web SPA** (`apps/admin`) with `en`/`bn` toggle.
+- **Phase 6 (current)**: Hardening & release readiness — gateway TCP listen backlog tuned to `4096` (verified 1,000/1,000 concurrent loopback connects with 0 errors), TCP load-test harness (`scripts/load-test-tcp.mjs`), Grafana `k6` API load script (`infra/load/api-k6.js`), Postgres backup & restore-drill scripts (`infra/backup/`), Prometheus + alert rules (`infra/monitoring/`), Caddy TLS reverse proxy (`infra/caddy/Caddyfile`), GitHub Actions CI (`.github/workflows/ci.yml`), security/compliance guide (`docs/security-and-compliance.md`), and `en`/`bn` Privacy Policy + Android Data-Safety checklist (`docs/privacy-policy-en-bn.md`).
 
 > **Important**: `sim-v1` is a **simulator-only** protocol (`isSimulator = true`). It is **blocked** in `NODE_ENV=production` and requires `GATEWAY_ALLOW_SIMULATOR=true` in dev. Replace/add real vendor `DeviceProtocol` implementations once device protocol docs and packet captures arrive.
 
@@ -71,9 +72,17 @@ flutter build apk --release `
   --dart-define=MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
 ```
 
-## Known Gaps (Phase 4)
-1. **Real relay wiring & hardware protocol pending**: Client must confirm NC vs NO, fuel/ignition/starter wiring, power/GSM-loss behavior, manual bypass, and SMS restore fallback before enabling cut-off on live vehicles.
-2. **Flutter/Android SDK not installed on this host**: `flutter pub get`, `flutter gen-l10n`, `flutter analyze`, `flutter test`, and signed APK build await a Flutter-enabled machine.
-3. **Live Docker/PG/Redis not run on this host**: `docker`, `psql`, `redis-server` absent locally.
-4. **Cross-service Redis `cmd.event` subscriber not wired in `apps/api/main()` yet**: `CommandOrchestrator.onDeviceCommandEvent` is ready and unit/TCP-demo tested; wire the Redis Streams consumer loop alongside `apps/api` bootstrap during Phase 5/6 deployment.
-5. **Geofences, alerts, reports, React admin web, and 10k load test**: Phases 5–6.
+## Measured Local TCP Benchmark (Windows Host, In-Memory Sink)
+Command: `node scripts/load-test-tcp.mjs --self-test --devices 1000 --interval-ms 1000 --duration-s 5`
+- **Connected**: `1000 / 1000` (`connectErrors: 0`, `455 ms`) after setting `server.listen(..., 4096)` (previously `488 / 1000` at Node's default `backlog = 511`).
+- **Throughput**: **`934.4 pkt/s`** (`4,955` positions published, `5,955` frames decoded, `0` malformed/dropped).
+- **Latency (encode → gateway publish)**: `p50 = 2 ms`, `p95 = 4 ms`, `p99 = 6 ms`.
+- **Memory (gateway + 1,000 client sockets combined)**: heap `15.1 → 18.2 MB`, RSS `84.5 MB`.
+- *Note*: Target steady-state for 10,000 devices @ 10 s is `1,000 pkt/s`. Re-run with `--host <staging-ip> --devices 10000 --interval-ms 10000 --duration-s 60` against a Linux host with `ulimit -n 65536`, live Redis Streams, and TimescaleDB/PostGIS before go-live.
+
+## Go-Live Gaps (Must Close Before Production Vehicles)
+1. **Hardware protocol & relay bench test**: Replace/add real `DeviceProtocol` once vendor doc + raw hex samples + test device arrive; confirm NC vs NO relay wiring, power/GSM-loss behavior, manual bypass, and SMS restore fallback.
+2. **Staging container run**: Run `docker compose --profile full up --build`, `npm run migrate`, `infra/backup/restore-drill.sh`, `k6`, and full 10,000-socket Linux load test on a Docker/Linux host (local build host lacks `docker`/`psql`/`redis-server`).
+3. **Cross-service Redis wiring**: Attach `cmd.event` Streams consumer + Redis PubSub WS broadcast + Redis rate limiter when running multiple API replicas.
+4. **Flutter & signed APK build**: Run `flutter pub get`, `flutter gen-l10n`, `flutter analyze`, `flutter test`, and release APK build on a machine with Flutter + Android SDK (local host has JDK 17/`keytool` only).
+5. **Legal & client branding**: Replace placeholder `Pathik Track` branding/domains/contacts, confirm BTRC VTS server location compliance, and finalize client sign-off on non-TLS tracker residual spoofing risk.
