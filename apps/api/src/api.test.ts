@@ -407,6 +407,40 @@ describe("Phase 2 Core API & Multi-Tenancy", () => {
     // Super admin sees all 4 tenants
     const allTenants = await request(apiUrl).get("/api/v1/admin/tenants").set("Authorization", `Bearer ${admin}`).expect(200);
     expect(allTenants.body.length).toBeGreaterThanOrEqual(4);
+
+    // Super admin creates a complete customer (tenant + owner login) and owner logs in immediately
+    const cust = await request(apiUrl)
+      .post("/api/v1/admin/customers")
+      .set("Authorization", `Bearer ${admin}`)
+      .send({
+        companyName: "Padma Logistics",
+        type: "fleet",
+        maxDevices: 25,
+        ownerName: "Tariq Rahman",
+        ownerEmail: "tariq@padma.local",
+        ownerPassword: "PadmaStrongPassword1!",
+        ownerPhone: "+8801711000099",
+      })
+      .expect(201);
+    expect(cust.body.owner.role).toBe("fleet_owner");
+
+    // Duplicate email rejected cleanly
+    await request(apiUrl)
+      .post("/api/v1/admin/customers")
+      .set("Authorization", `Bearer ${admin}`)
+      .send({
+        companyName: "Dup Co",
+        type: "fleet",
+        ownerName: "Dup",
+        ownerEmail: "tariq@padma.local",
+        ownerPassword: "PadmaStrongPassword1!",
+      })
+      .expect(409);
+
+    // New customer logs in right away
+    const custLogin = await loginAs("tariq@padma.local", "PadmaStrongPassword1!");
+    expect(custLogin.status).toBe(200);
+    expect(custLogin.body.user.tenantId).toBe(cust.body.tenant.id);
   });
 
   it("claims allowlisted device, rejects cross-tenant claim, and returns cursor-paginated history + mapLinks", async () => {

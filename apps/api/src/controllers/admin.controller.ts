@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { type AuthedRequest, JwtAuthGuard, Roles, RolesGuard } from "../auth.guard.js";
 import { AuthService, DATA_STORE } from "../auth.service.js";
+import { hashSecret } from "../crypto.js";
 import { ApiError } from "../errors.js";
 import { FleetService } from "../fleet.service.js";
 import type { ApiDataStore } from "../ports.js";
@@ -24,6 +25,17 @@ const CreateTenantSchema = z.object({
   maxDevices: z.number().int().min(1).max(100_000).optional(),
   locale: z.enum(["en", "bn"]).optional(),
   parentId: z.string().uuid().nullable().optional(),
+});
+
+const CreateCustomerSchema = z.object({
+  companyName: z.string().min(2).max(120),
+  type: z.enum(["fleet", "reseller"]).default("fleet"),
+  maxDevices: z.number().int().min(1).max(100_000).optional(),
+  locale: z.enum(["en", "bn"]).optional(),
+  ownerName: z.string().min(2).max(120),
+  ownerEmail: z.string().email(),
+  ownerPassword: z.string().min(10).max(200),
+  ownerPhone: z.string().max(30).nullable().optional(),
 });
 
 const ImportDeviceSchema = z.object({
@@ -78,6 +90,50 @@ export class AdminController {
   createTenant(@Body() body: unknown, @Req() req: AuthedRequest) {
     const data = parseBody(CreateTenantSchema, body);
     return this.fleet.createTenant(req.user, data);
+  }
+
+  @Post("customers")
+  async createCustomer(@Body() body: unknown, @Req() req: AuthedRequest) {
+    const data = parseBody(CreateCustomerSchema, body);
+    const existing = await this.store.getUserByEmail(data.ownerEmail.trim().toLowerCase());
+    if (existing) {
+      throw new ApiError("EMAIL_EXISTS", "A user with this email already exists", HttpStatus.CONFLICT);
+    }
+    const tenant = await this.fleet.createTenant(req.user, {
+      name: data.companyName.trim(),
+      type: data.type ?? "fleet",
+      maxDevices: data.maxDevices ?? 50,
+      locale: data.locale ?? "en",
+    });
+    const role = tenant.type === "reseller" ? "reseller" : "fleet_owner";
+    const owner = await this.store.createUser({
+      tenantId: tenant.id,
+      role,
+      name: data.ownerName.trim(),
+      email: data.ownerEmail.trim().toLowerCase(),
+      passwordHash: await hashSecret(data.ownerPassword),
+      phone: data.ownerPhone ?? null,
+      pinHash: null,
+      locale: data.locale ?? "en",
+    });
+    await this.store.appendAuditLog({
+      tenantId: tenant.id,
+      actorId: req.user.sub,
+      action: "customer.created",
+      targetType: "tenant",
+      targetId: tenant.id,
+      metadata: { ownerId: owner.id, ownerEmail: owner.email, type: tenant.type },
+    });
+    return {
+      tenant,
+      owner: {
+        id: owner.id,
+        name: owner.name,
+        email: owner.email,
+        role: owner.role,
+        phone: owner.phone,
+      },
+    };
   }
 
   @Post("devices")

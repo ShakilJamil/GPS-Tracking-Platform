@@ -49,6 +49,13 @@ export function App() {
   const [newSimMsisdn, setNewSimMsisdn] = useState("");
   const [newSimCarrier, setNewSimCarrier] = useState("GP");
   const [newTenantName, setNewTenantName] = useState("");
+  const [newCustomerType, setNewCustomerType] = useState<"fleet" | "reseller">("fleet");
+  const [newOwnerName, setNewOwnerName] = useState("");
+  const [newOwnerEmail, setNewOwnerEmail] = useState("");
+  const [newOwnerPassword, setNewOwnerPassword] = useState("");
+  const [newOwnerPhone, setNewOwnerPhone] = useState("");
+  const [newMaxDevices, setNewMaxDevices] = useState("50");
+  const [notice, setNotice] = useState<string | null>(null);
   const [newFenceName, setNewFenceName] = useState("");
   const [newFenceRadius, setNewFenceRadius] = useState("500");
   const [drawingPoly, setDrawingPoly] = useState(false);
@@ -156,6 +163,7 @@ export function App() {
             </button>
           </div>
           {error && <div className="error-box">{error}</div>}
+        {notice && <div className="success-box">{notice}</div>}
           <label>{t.email}</label>
           <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
           <label>{t.password}</label>
@@ -197,6 +205,7 @@ export function App() {
           <button className="btn-secondary" onClick={() => void loadTab()}>{t.refresh}</button>
         </header>
         {error && <div className="error-box">{error}</div>}
+        {notice && <div className="success-box">{notice}</div>}
 
         {tab === "map" && (
           <>
@@ -218,24 +227,59 @@ export function App() {
 
         {tab === "tenants" && isAdmin && (
           <>
-            <div className="inline-form">
-              <input placeholder="Fleet name" value={newTenantName} onChange={(e) => setNewTenantName(e.target.value)} />
-              <button
-                className="btn-primary"
-                onClick={async () => {
-                  if (!newTenantName.trim()) return;
-                  await apiFetch("/admin/tenants", {
+            <form
+              className="card customer-form"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError(null);
+                setNotice(null);
+                try {
+                  const res = await apiFetch<{ tenant: { name: string }; owner: { email: string } }>("/admin/customers", {
                     token,
                     method: "POST",
-                    body: JSON.stringify({ name: newTenantName, type: "fleet" }),
+                    body: JSON.stringify({
+                      companyName: newTenantName.trim(),
+                      type: newCustomerType,
+                      maxDevices: Number(newMaxDevices) || 50,
+                      locale,
+                      ownerName: newOwnerName.trim(),
+                      ownerEmail: newOwnerEmail.trim(),
+                      ownerPassword: newOwnerPassword,
+                      ownerPhone: newOwnerPhone.trim() || null,
+                    }),
                   });
+                  setNotice(`Created "${res.tenant.name}" — owner login: ${res.owner.email}`);
                   setNewTenantName("");
+                  setNewOwnerName("");
+                  setNewOwnerEmail("");
+                  setNewOwnerPassword("");
+                  setNewOwnerPhone("");
+                  setNewMaxDevices("50");
                   await loadTab();
-                }}
-              >
-                {t.create}
-              </button>
-            </div>
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : String(err));
+                }
+              }}
+            >
+              <h3 style={{ margin: "0 0 8px 0" }}>Create Customer &amp; Login Account</h3>
+              <div className="inline-form">
+                <input required placeholder="Customer / Fleet name" value={newTenantName} onChange={(e) => setNewTenantName(e.target.value)} />
+                {user.role === "super_admin" && (
+                  <select value={newCustomerType} onChange={(e) => setNewCustomerType(e.target.value as "fleet" | "reseller")}>
+                    <option value="fleet">Customer (fleet)</option>
+                    <option value="reseller">Reseller</option>
+                  </select>
+                )}
+                <input type="number" min={1} max={100000} placeholder="Max devices" value={newMaxDevices} onChange={(e) => setNewMaxDevices(e.target.value)} style={{ width: 120 }} />
+              </div>
+              <div className="inline-form" style={{ marginTop: 8 }}>
+                <input required placeholder="Owner full name" value={newOwnerName} onChange={(e) => setNewOwnerName(e.target.value)} />
+                <input required type="email" placeholder="Owner email" value={newOwnerEmail} onChange={(e) => setNewOwnerEmail(e.target.value)} />
+                <input required minLength={10} type="password" placeholder="Password (min 10 chars)" value={newOwnerPassword} onChange={(e) => setNewOwnerPassword(e.target.value)} />
+                <input placeholder="Phone (optional)" value={newOwnerPhone} onChange={(e) => setNewOwnerPhone(e.target.value)} />
+                <button type="submit" className="btn-primary">{t.create}</button>
+              </div>
+            </form>
             <DataTable
               headers={["Name", "Type", "Status", "Max Devices", "Locale"]}
               empty={t.noData}
