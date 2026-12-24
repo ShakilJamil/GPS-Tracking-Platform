@@ -14,7 +14,9 @@ import { ApiExceptionFilter } from "./errors.js";
 import { PostgresApiDataStore } from "./pg-store.js";
 import type { OpsStorePort } from "./ops-ports.js";
 import { PostgresOpsStore } from "./ops-stores.js";
+import type { Phase2StorePort } from "./phase2.service.js";
 import type { ApiDataStore } from "./ports.js";
+import { CommandEventStreamConsumer, RedisWsFanoutBridge } from "./redis-plumbing.js";
 import { TokenService } from "./tokens.js";
 import { LiveWebSocketServer } from "./ws-server.js";
 
@@ -36,7 +38,10 @@ export * from "./ops-ports.js";
 export * from "./ops-stores.js";
 export * from "./ops.service.js";
 export * from "./pg-store.js";
+export * from "./phase2-ports.js";
+export * from "./phase2.service.js";
 export * from "./ports.js";
+export * from "./redis-plumbing.js";
 export * from "./tokens.js";
 export * from "./ws-server.js";
 
@@ -48,6 +53,7 @@ export async function createApiServer(deps: {
   commandOptions?: CommandOrchestratorOptions;
   opsStore?: OpsStorePort;
   exportsDir?: string;
+  phase2Store?: Phase2StorePort;
 }) {
   const tokens = new TokenService(
     deps.config.JWT_ACCESS_SECRET,
@@ -66,6 +72,7 @@ export async function createApiServer(deps: {
       commandOptions: deps.commandOptions,
       opsStore: deps.opsStore,
       exportsDir: deps.exportsDir,
+      phase2Store: deps.phase2Store,
       commandBroadcaster: {
         broadcast: (tenantId, cmd) => wsRef?.broadcastTenantEvent(tenantId, "command.updated", cmd),
       },
@@ -95,6 +102,7 @@ async function main(): Promise<void> {
   const logger = pino({ level: config.LOG_LEVEL, name: "api" });
   const pool = createApiPool(config.DATABASE_URL, config.PG_POOL_MAX);
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 });
+  const redisSub = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 });
   const store = new PostgresApiDataStore(pool);
   const { app, wsServer, commands } = await createApiServer({
     config,
@@ -104,6 +112,28 @@ async function main(): Promise<void> {
     opsStore: new PostgresOpsStore(pool),
     exportsDir: process.env.EXPORTS_DIR ?? "./data/exports",
   });
+
+  // Multi-replica Redis Pub/Sub bridge for /ws/v1 fan-out
+  const wsBridge = new RedisWsFanoutBridge(redis, redisSub, (msg) => {
+    if (msg.kind === "position.delta") {
+      wsServer.broadcastPositionDelta(msg.data as Parameters<typeof wsServer.broadcastPositionDelta>[0]);
+    } else {
+      wsServer.broadcastTenantEvent(msg.tenantId, msg.kind, msg.data);
+    }
+  });
+  await wsBridge.start();
+
+  // Redis Streams consumer feeding gateway cmd.event callbacks into CommandOrchestrator
+  const cmdConsumer = new CommandEventStreamConsumer(
+    new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 }),
+    process.env.CMD_EVENT_GROUP ?? "api-cmd-events",
+    process.env.HOSTNAME ?? "api-1",
+    async (ev) => {
+      await commands.onDeviceCommandEvent(ev);
+    },
+    logger,
+  );
+  void cmdConsumer.start();
 
   // Periodic sweep for queued expiry and ACK timeouts (no blind retries).
   const expiryTimer = setInterval(() => {
@@ -121,8 +151,11 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutting down API");
     clearInterval(expiryTimer);
+    cmdConsumer.stop();
+    await wsBridge.stop();
     await wsServer.close();
     await app.close();
+    await redisSub.quit();
     await redis.quit();
     await pool.end();
     process.exit(0);

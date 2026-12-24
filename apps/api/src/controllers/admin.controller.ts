@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -12,9 +13,10 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 import { type AuthedRequest, JwtAuthGuard, Roles, RolesGuard } from "../auth.guard.js";
-import { AuthService } from "../auth.service.js";
+import { AuthService, DATA_STORE } from "../auth.service.js";
 import { ApiError } from "../errors.js";
 import { FleetService } from "../fleet.service.js";
+import type { ApiDataStore } from "../ports.js";
 
 const CreateTenantSchema = z.object({
   name: z.string().min(2).max(120),
@@ -30,6 +32,21 @@ const ImportDeviceSchema = z.object({
   model: z.string().max(60).optional(),
   firmware: z.string().max(60).optional(),
   tenantId: z.string().uuid().nullable().optional(),
+});
+
+const UpdateDeviceSchema = z.object({
+  status: z.enum(["stock", "active", "suspended", "retired"]).optional(),
+  simId: z.string().uuid().nullable().optional(),
+  cutoffSpeedLimitKph: z.number().min(0).max(50).optional(),
+});
+
+const CreateSimSchema = z.object({
+  tenantId: z.string().uuid().optional(),
+  msisdn: z.string().min(6).max(20),
+  iccid: z.string().max(30).nullable().optional(),
+  carrier: z.enum(["GP", "Robi", "BL", "Teletalk", "Other"]),
+  apn: z.string().max(60).nullable().optional(),
+  planExpiry: z.string().datetime({ offset: true }).nullable().optional(),
 });
 
 function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -49,6 +66,7 @@ export class AdminController {
   constructor(
     @Inject(FleetService) private readonly fleet: FleetService,
     @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(DATA_STORE) private readonly store: ApiDataStore,
   ) {}
 
   @Get("tenants")
@@ -66,6 +84,36 @@ export class AdminController {
   importDevice(@Body() body: unknown, @Req() req: AuthedRequest) {
     const data = parseBody(ImportDeviceSchema, body);
     return this.fleet.importDevice(req.user, data);
+  }
+
+  @Patch("devices/:id")
+  async updateDevice(@Param("id") id: string, @Body() body: unknown, @Req() req: AuthedRequest) {
+    const data = parseBody(UpdateDeviceSchema, body);
+    const scope = await this.fleet.resolveScope(req.user);
+    const device = await this.store.getDeviceById(id);
+    if (!device || (scope.tenantIds !== null && device.tenantId !== null && !scope.tenantIds.includes(device.tenantId))) {
+      throw new ApiError("NOT_FOUND", "Device not found", HttpStatus.NOT_FOUND);
+    }
+    return this.store.updateDevice(id, data);
+  }
+
+  @Post("sims")
+  async createSim(@Body() body: unknown, @Req() req: AuthedRequest) {
+    const data = parseBody(CreateSimSchema, body);
+    const tenantId = data.tenantId ?? req.user.tenantId;
+    const scope = await this.fleet.resolveScope(req.user);
+    if (scope.tenantIds !== null && !scope.tenantIds.includes(tenantId)) {
+      throw new ApiError("FORBIDDEN", "Tenant outside scope", HttpStatus.FORBIDDEN);
+    }
+    return this.store.createSim({
+      tenantId,
+      msisdn: data.msisdn,
+      iccid: data.iccid ?? null,
+      carrier: data.carrier,
+      apn: data.apn ?? null,
+      planExpiry: data.planExpiry ?? null,
+      status: "stock",
+    });
   }
 
   @Post("users/:id/password-reset")

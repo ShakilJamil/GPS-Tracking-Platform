@@ -21,9 +21,11 @@ import { AuthController } from "./controllers/auth.controller.js";
 import { CommandController } from "./controllers/command.controller.js";
 import { FleetController } from "./controllers/fleet.controller.js";
 import { OpsController } from "./controllers/ops.controller.js";
+import { Phase2Controller } from "./controllers/phase2.controller.js";
 import { FleetService } from "./fleet.service.js";
 import type { OpsStorePort } from "./ops-ports.js";
 import { EXPORTS_DIR, OPS_STORE, OpsService } from "./ops.service.js";
+import { InMemoryPhase2Store, PHASE2_STORE, Phase2Service, type Phase2StorePort } from "./phase2.service.js";
 import type { ApiDataStore } from "./ports.js";
 import { TokenService } from "./tokens.js";
 
@@ -80,6 +82,7 @@ export class AppModule {
     commandBroadcaster?: CommandEventBroadcaster;
     opsStore?: OpsStorePort;
     exportsDir?: string;
+    phase2Store?: Phase2StorePort;
   }): DynamicModule {
     const tokens =
       deps.tokens ??
@@ -92,7 +95,7 @@ export class AppModule {
 
     return {
       module: AppModule,
-      controllers: [AuthController, FleetController, AdminController, CommandController, OpsController],
+      controllers: [AuthController, FleetController, AdminController, CommandController, OpsController, Phase2Controller],
       providers: [
         Reflector,
         { provide: API_CONFIG, useValue: deps.config },
@@ -105,14 +108,16 @@ export class AppModule {
         { provide: COMMAND_BROADCASTER, useValue: deps.commandBroadcaster },
         { provide: OPS_STORE, useValue: deps.opsStore ?? NOOP_OPS_STORE },
         { provide: EXPORTS_DIR, useValue: deps.exportsDir ?? "./data/exports" },
+        { provide: PHASE2_STORE, useValue: deps.phase2Store ?? new InMemoryPhase2Store() },
         JwtAuthGuard,
         RolesGuard,
         AuthService,
         FleetService,
         CommandOrchestrator,
         OpsService,
+        Phase2Service,
       ],
-      exports: [AuthService, FleetService, TokenService, CommandOrchestrator, OpsService],
+      exports: [AuthService, FleetService, TokenService, CommandOrchestrator, OpsService, Phase2Service],
     };
   }
 }
