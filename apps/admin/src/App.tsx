@@ -46,6 +46,11 @@ export function App() {
   const [payments, setPayments] = useState<Array<Record<string, unknown>>>([]);
 
   const [newImei, setNewImei] = useState("");
+  const [newDeviceProtocol, setNewDeviceProtocol] = useState<"gt06n" | "sim-v1">("gt06n");
+  const [newDeviceTenantId, setNewDeviceTenantId] = useState("");
+  const [claimImei, setClaimImei] = useState("");
+  const [claimVehicleName, setClaimVehicleName] = useState("");
+  const [claimPlateNo, setClaimPlateNo] = useState("");
   const [newSimMsisdn, setNewSimMsisdn] = useState("");
   const [newSimCarrier, setNewSimCarrier] = useState("GP");
   const [newTenantName, setNewTenantName] = useState("");
@@ -73,12 +78,15 @@ export function App() {
       if (tab === "map") setLive(await apiFetch("/vehicles/live", { token }));
       if (tab === "tenants" && isAdmin) setTenants(await apiFetch("/admin/tenants", { token }));
       if (tab === "devices") {
-        const [d, s] = await Promise.all([
+        const reqs: Array<Promise<unknown>> = [
           apiFetch<Array<Record<string, unknown>>>("/devices", { token }),
           apiFetch<Array<Record<string, unknown>>>("/sims", { token }),
-        ]);
-        setDevices(d);
-        setSims(s);
+        ];
+        if (isAdmin) reqs.push(apiFetch<Array<Record<string, unknown>>>("/admin/tenants", { token }));
+        const [d, s, tn] = await Promise.all(reqs);
+        setDevices(d as Array<Record<string, unknown>>);
+        setSims(s as Array<Record<string, unknown>>);
+        if (tn) setTenants(tn as Array<Record<string, unknown>>);
       }
       if (tab === "subs" && isAdmin) setSubs(await apiFetch("/admin/subscriptions", { token }));
       if (tab === "geofences") setGeofences(await apiFetch("/geofences", { token }));
@@ -291,23 +299,86 @@ export function App() {
         {tab === "devices" && (
           <>
             {isAdmin && (
-              <div className="inline-form">
-                <input placeholder="15-digit IMEI" value={newImei} onChange={(e) => setNewImei(e.target.value)} />
-                <button
-                  className="btn-primary"
-                  onClick={async () => {
-                    await apiFetch("/admin/devices", {
+              <form
+                className="card customer-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setError(null);
+                  setNotice(null);
+                  try {
+                    const created = await apiFetch<{ imei: string; protocol: string }>("/admin/devices", {
                       token,
                       method: "POST",
-                      body: JSON.stringify({ imei: newImei.trim(), protocol: "sim-v1" }),
+                      body: JSON.stringify({
+                        imei: newImei.trim(),
+                        protocol: newDeviceProtocol,
+                        tenantId: newDeviceTenantId || null,
+                      }),
                     });
+                    setNotice(`Imported IMEI ${created.imei} (${created.protocol})${newDeviceTenantId ? " and assigned to customer" : " into stock allowlist"}.`);
                     setNewImei("");
+                    setNewDeviceTenantId("");
                     await loadTab();
-                  }}
-                >
-                  Import IMEI
-                </button>
-              </div>
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  }
+                }}
+              >
+                <h3 style={{ margin: "0 0 8px 0" }}>Import Tracker IMEI (Allowlist)</h3>
+                <div className="inline-form">
+                  <input required maxLength={15} placeholder="15-digit IMEI" value={newImei} onChange={(e) => setNewImei(e.target.value)} />
+                  <select value={newDeviceProtocol} onChange={(e) => setNewDeviceProtocol(e.target.value as "gt06n" | "sim-v1")}>
+                    <option value="gt06n">gt06n (Concox)</option>
+                    <option value="sim-v1">sim-v1 (Simulator)</option>
+                  </select>
+                  <select value={newDeviceTenantId} onChange={(e) => setNewDeviceTenantId(e.target.value)}>
+                    <option value="">Stock (unassigned)</option>
+                    {tenants.filter((tn) => tn.type === "fleet").map((tn) => (
+                      <option key={String(tn.id)} value={String(tn.id)}>{String(tn.name)}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="btn-primary">Import IMEI</button>
+                </div>
+              </form>
+            )}
+            {user.role === "fleet_owner" && (
+              <form
+                className="card customer-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setError(null);
+                  setNotice(null);
+                  try {
+                    const claimed = await apiFetch<{ device: { imei: string }; vehicle: { name: string } | null }>("/devices/claim", {
+                      token,
+                      method: "POST",
+                      body: JSON.stringify({
+                        imei: claimImei.trim(),
+                        ...(claimVehicleName.trim() ? { vehicleName: claimVehicleName.trim() } : {}),
+                        ...(claimPlateNo.trim() ? { plateNo: claimPlateNo.trim() } : {}),
+                      }),
+                    });
+                    setNotice(`Added IMEI ${claimed.device.imei}${claimed.vehicle ? ` as "${claimed.vehicle.name}"` : ""} to your fleet.`);
+                    setClaimImei("");
+                    setClaimVehicleName("");
+                    setClaimPlateNo("");
+                    await loadTab();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : String(err));
+                  }
+                }}
+              >
+                <h3 style={{ margin: "0 0 8px 0" }}>Add My Device (Claim by IMEI)</h3>
+                <div className="inline-form">
+                  <input required maxLength={15} placeholder="15-digit IMEI" value={claimImei} onChange={(e) => setClaimImei(e.target.value)} />
+                  <input placeholder="Vehicle name (optional)" value={claimVehicleName} onChange={(e) => setClaimVehicleName(e.target.value)} />
+                  <input placeholder="Plate no. (optional)" value={claimPlateNo} onChange={(e) => setClaimPlateNo(e.target.value)} />
+                  <button type="submit" className="btn-primary">Add Device</button>
+                </div>
+                <small style={{ color: "#64748b", display: "block", marginTop: 6 }}>
+                  IMEI must first be allowlisted by the admin (Devices &amp; SIMs → Import IMEI).
+                </small>
+              </form>
             )}
             {isAdmin && (
               <div className="inline-form">
@@ -322,13 +393,20 @@ export function App() {
                   className="btn-secondary"
                   onClick={async () => {
                     if (!newSimMsisdn.trim()) return;
-                    await apiFetch("/admin/sims", {
-                      token,
-                      method: "POST",
-                      body: JSON.stringify({ msisdn: newSimMsisdn.trim(), carrier: newSimCarrier }),
-                    });
-                    setNewSimMsisdn("");
-                    await loadTab();
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      await apiFetch("/admin/sims", {
+                        token,
+                        method: "POST",
+                        body: JSON.stringify({ msisdn: newSimMsisdn.trim(), carrier: newSimCarrier }),
+                      });
+                      setNotice(`Added SIM ${newSimMsisdn.trim()}`);
+                      setNewSimMsisdn("");
+                      await loadTab();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : String(err));
+                    }
                   }}
                 >
                   Add SIM
