@@ -18,6 +18,7 @@
     "sim": "npm run sim --workspace=@gps/protocol-sim",
     "demo": "node scripts/phase1-demo.mjs",
     "demo:phase2": "node scripts/phase2-demo.mjs",
+    "demo:phase4": "node scripts/phase4-demo.mjs",
     "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared-types/dist','packages/protocol-sim/dist','apps/gateway/dist','apps/ingest/dist','apps/api/dist']) fs.rmSync(p,{recursive:true,force:true});\""
   },
   "devDependencies": {
