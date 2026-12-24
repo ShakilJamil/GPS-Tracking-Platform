@@ -5,6 +5,7 @@
  * Usage:
  *   node scripts/replay-hex.mjs --protocol sim-v1 --hex "aa55..."
  */
+import { Gt06nProtocol } from "../packages/protocol-gt06n/dist/index.js";
 import { SimDeviceProtocol } from "../packages/protocol-sim/dist/index.js";
 import { ProtocolRegistry } from "../packages/shared-types/dist/index.js";
 
@@ -13,14 +14,15 @@ function arg(name) {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const protocolName = arg("protocol") ?? "sim-v1";
+const protocolName = arg("protocol") ?? "gt06n";
 const hexInput = arg("hex");
 if (!hexInput) {
-  console.error('Usage: node scripts/replay-hex.mjs --protocol sim-v1 --hex "<hexbytes>"');
+  console.error('Usage: node scripts/replay-hex.mjs --protocol gt06n|sim-v1 --hex "<hexbytes>"');
   process.exit(1);
 }
 
 const registry = new ProtocolRegistry();
+registry.register(new Gt06nProtocol());
 registry.register(new SimDeviceProtocol());
 const protocol = registry.require(protocolName);
 

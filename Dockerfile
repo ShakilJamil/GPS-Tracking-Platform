@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared-types/package.json packages/shared-types/tsconfig.json ./packages/shared-types/
+COPY packages/protocol-gt06n/package.json packages/protocol-gt06n/tsconfig.json ./packages/protocol-gt06n/
 COPY packages/protocol-sim/package.json packages/protocol-sim/tsconfig.json ./packages/protocol-sim/
 COPY apps/gateway/package.json apps/gateway/tsconfig.json ./apps/gateway/
 COPY apps/ingest/package.json apps/ingest/tsconfig.json ./apps/ingest/

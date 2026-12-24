@@ -16,6 +16,7 @@ Monorepo for the vehicle & asset tracking platform approved in Phase 0.
 
 ## Workspace Layout
 - `packages/shared-types` — Zod telemetry/command schemas, `DeviceProtocol` interface, `ProtocolRegistry`, stream/key constants, IMEI/geo/UTC validation.
+- `packages/protocol-gt06n` — Production Concox/Jimi IoT **GT06N** binary `DeviceProtocol` (`0x78 0x78`/`0x79 0x79`, CRC-16/X.25 ITU, `0x01` Login, `0x12`/`0x22` Location, `0x13` Heartbeat, `0x16`/`0x26` Alarm, `0x80` Online Command, `0x15` Command Response). Configurable `GT06N_CUTOFF_CMD` (`DYD,000000#` vs `RELAY,1#`).
 - `packages/protocol-sim` — Simulator-only framed binary protocol (`sim-v1`, CRC-16/CCITT-FALSE), `SimulatedDevice`, CLI simulator.
 - `apps/gateway` — Standalone TCP gateway: framing buffer cap, auth/idle timeouts, per-second rate limiter, IMEI allowlist, presence store, command downlink + serial ACK correlation, `/health` & Prometheus `/metrics`.
 - `apps/ingest` — `0001_init.sql` (PostGIS + TimescaleDB hypertable, compression, retention, RLS, immutable audit log trigger), migration runner, `TelemetryProcessor` (dedup, out-of-order, ignition-off drift suppression, impossible-jump anomaly flag), Redis Streams consumer group worker with DLQ, batched `UNNEST` Postgres repository.
@@ -82,7 +83,7 @@ Command: `node scripts/load-test-tcp.mjs --self-test --devices 1000 --interval-m
 - *Note*: Target steady-state for 10,000 devices @ 10 s is `1,000 pkt/s`. Re-run with `--host <staging-ip> --devices 10000 --interval-ms 10000 --duration-s 60` against a Linux host with `ulimit -n 65536`, live Redis Streams, and TimescaleDB/PostGIS before go-live.
 
 ## Go-Live Gaps (Must Close Before Production Vehicles)
-1. **Hardware protocol & relay bench test**: Replace/add real `DeviceProtocol` once vendor doc + raw hex samples + test device arrive; confirm NC vs NO relay wiring, power/GSM-loss behavior, manual bypass, and SMS restore fallback.
+1. **GT06N firmware verification & relay bench test**: `packages/protocol-gt06n` implements the standard Concox GT06N spec. Before live vehicles, replay raw hex captures from your exact firmware with `node scripts/replay-hex.mjs --protocol gt06n --hex "<capture>"` to confirm `0x12` vs `0x22`, `DYD,000000#` vs `RELAY,1#`, `0x15` response wording, and relay wiring (NC vs NO, power/GSM loss, manual bypass, SMS fallback).
 2. **Staging container run**: Run `docker compose --profile full up --build`, `npm run migrate`, `infra/backup/restore-drill.sh`, `k6`, and full 10,000-socket Linux load test on a Docker/Linux host (local build host lacks `docker`/`psql`/`redis-server`).
 3. **Cross-service Redis wiring**: Attach `cmd.event` Streams consumer + Redis PubSub WS broadcast + Redis rate limiter when running multiple API replicas.
 4. **Flutter & signed APK build**: Run `flutter pub get`, `flutter gen-l10n`, `flutter analyze`, `flutter test`, and release APK build on a machine with Flutter + Android SDK (local host has JDK 17/`keytool` only).

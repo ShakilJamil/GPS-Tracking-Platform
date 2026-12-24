@@ -1,6 +1,7 @@
 import pino from "pino";
 import { Redis } from "ioredis";
 import { ProtocolRegistry } from "@gps/shared-types";
+import { Gt06nProtocol } from "@gps/protocol-gt06n";
 import { SimDeviceProtocol } from "@gps/protocol-sim";
 import { loadGatewayConfig } from "./config.js";
 import { startHealthServer } from "./metrics.js";
@@ -26,6 +27,12 @@ async function main(): Promise<void> {
   const logger = pino({ level: config.LOG_LEVEL, name: "gateway" });
 
   const registry = new ProtocolRegistry();
+  registry.register(
+    new Gt06nProtocol({
+      cutoffCommand: config.GT06N_CUTOFF_CMD,
+      restoreCommand: config.GT06N_RESTORE_CMD,
+    }),
+  );
   const simProtocol = new SimDeviceProtocol();
   if (config.GATEWAY_ALLOW_SIMULATOR) {
     registry.register(simProtocol);

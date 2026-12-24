@@ -10,8 +10,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "npm run build --workspace=@gps/shared-types && npm run build --workspace=@gps/protocol-sim && npm run build --workspace=@gps/gateway && npm run build --workspace=@gps/ingest && npm run build --workspace=@gps/api && npm run build --workspace=@gps/admin",
-    "typecheck": "npm run typecheck --workspace=@gps/shared-types && npm run typecheck --workspace=@gps/protocol-sim && npm run typecheck --workspace=@gps/gateway && npm run typecheck --workspace=@gps/ingest && npm run typecheck --workspace=@gps/api && npm run typecheck --workspace=@gps/admin",
+    "build": "npm run build --workspace=@gps/shared-types && npm run build --workspace=@gps/protocol-gt06n && npm run build --workspace=@gps/protocol-sim && npm run build --workspace=@gps/gateway && npm run build --workspace=@gps/ingest && npm run build --workspace=@gps/api && npm run build --workspace=@gps/admin",
+    "typecheck": "npm run typecheck --workspace=@gps/shared-types && npm run typecheck --workspace=@gps/protocol-gt06n && npm run typecheck --workspace=@gps/protocol-sim && npm run typecheck --workspace=@gps/gateway && npm run typecheck --workspace=@gps/ingest && npm run typecheck --workspace=@gps/api && npm run typecheck --workspace=@gps/admin",
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate": "npm run migrate --workspace=@gps/ingest",

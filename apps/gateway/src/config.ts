@@ -13,7 +13,9 @@ const EnvSchema = z.object({
   GATEWAY_AUTH_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
   GATEWAY_MAX_PACKETS_PER_SEC: z.coerce.number().int().min(1).default(20),
   GATEWAY_ALLOWLIST_MODE: z.enum(["redis", "open-dev-only"]).default("redis"),
-  GATEWAY_ENABLED_PROTOCOLS: z.string().default("sim-v1"),
+  GATEWAY_ENABLED_PROTOCOLS: z.string().default("gt06n"),
+  GT06N_CUTOFF_CMD: z.string().min(1).default("DYD,000000#"),
+  GT06N_RESTORE_CMD: z.string().min(1).default("HFYD,000000#"),
   GATEWAY_ALLOW_SIMULATOR: z
     .enum(["true", "false"])
     .default("false")
