@@ -1,0 +1,13 @@
+{
+  "appName": "Pathik Track",
+  "appNameBn": "পথিক ট্র্যাক",
+  "adminTitle": "Pathik Track Admin",
+  "adminTitleBn": "পথিক ট্র্যাক অ্যাডমিন",
+  "primaryColorHex": "#0F766E",
+  "primaryDarkHex": "#115E59",
+  "androidApplicationId": "com.pathiktrack.app",
+  "apiDomain": "api.example.com",
+  "adminDomain": "admin.example.com",
+  "privacyEmail": "privacy@example.com",
+  "logoPath": ""
+}
