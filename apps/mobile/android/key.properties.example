@@ -1,0 +1,6 @@
+# Copy to android/key.properties (gitignored!) and fill with your release keystore values.
+# Generate keystore with: scripts/generate-android-keystore.ps1
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=gps_release
+storeFile=../../keys/gps-release.jks
