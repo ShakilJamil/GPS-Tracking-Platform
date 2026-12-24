@@ -2,8 +2,12 @@ import "reflect-metadata";
 import type http from "node:http";
 import { NestFactory } from "@nestjs/core";
 import helmet from "helmet";
+import { Redis } from "ioredis";
 import pino from "pino";
 import { AppModule } from "./app.module.js";
+import type { CommandStorePort, CommandTransportPort } from "./command-ports.js";
+import { CommandOrchestrator, type CommandOrchestratorOptions } from "./command.service.js";
+import { PostgresCommandStore, RedisCommandTransport } from "./command-stores.js";
 import { loadApiConfig, type ApiConfig } from "./config.js";
 import { createApiPool } from "./db.js";
 import { ApiExceptionFilter } from "./errors.js";
@@ -15,6 +19,9 @@ import { LiveWebSocketServer } from "./ws-server.js";
 export * from "./app.module.js";
 export * from "./auth.guard.js";
 export * from "./auth.service.js";
+export * from "./command-ports.js";
+export * from "./command-stores.js";
+export * from "./command.service.js";
 export * from "./config.js";
 export * from "./crypto.js";
 export * from "./db.js";
@@ -27,15 +34,32 @@ export * from "./ports.js";
 export * from "./tokens.js";
 export * from "./ws-server.js";
 
-export async function createApiServer(deps: { config: ApiConfig; store: ApiDataStore }) {
+export async function createApiServer(deps: {
+  config: ApiConfig;
+  store: ApiDataStore;
+  commandStore?: CommandStorePort;
+  commandTransport?: CommandTransportPort;
+  commandOptions?: CommandOrchestratorOptions;
+}) {
   const tokens = new TokenService(
     deps.config.JWT_ACCESS_SECRET,
     deps.config.JWT_STEP_UP_SECRET,
     deps.config.JWT_ACCESS_TTL_S,
     deps.config.STEP_UP_TTL_S,
   );
+  let wsRef: LiveWebSocketServer | null = null;
   const app = await NestFactory.create(
-    AppModule.register({ config: deps.config, store: deps.store, tokens }),
+    AppModule.register({
+      config: deps.config,
+      store: deps.store,
+      tokens,
+      commandStore: deps.commandStore,
+      commandTransport: deps.commandTransport,
+      commandOptions: deps.commandOptions,
+      commandBroadcaster: {
+        broadcast: (tenantId, cmd) => wsRef?.broadcastTenantEvent(tenantId, "command.updated", cmd),
+      },
+    }),
     { logger: false },
   );
   app.use(helmet());
@@ -50,16 +74,31 @@ export async function createApiServer(deps: { config: ApiConfig; store: ApiDataS
     deps.store,
     deps.config.WS_THROTTLE_MS,
   );
+  wsRef = wsServer;
+  const commands = app.get(CommandOrchestrator);
 
-  return { app, tokens, wsServer, httpServer };
+  return { app, tokens, wsServer, httpServer, commands };
 }
 
 async function main(): Promise<void> {
   const config = loadApiConfig();
   const logger = pino({ level: config.LOG_LEVEL, name: "api" });
   const pool = createApiPool(config.DATABASE_URL, config.PG_POOL_MAX);
+  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 });
   const store = new PostgresApiDataStore(pool);
-  const { app, wsServer } = await createApiServer({ config, store });
+  const { app, wsServer, commands } = await createApiServer({
+    config,
+    store,
+    commandStore: new PostgresCommandStore(pool),
+    commandTransport: new RedisCommandTransport(redis),
+  });
+
+  // Periodic sweep for queued expiry and ACK timeouts (no blind retries).
+  const expiryTimer = setInterval(() => {
+    void commands.expireDueCommands().catch((err) => {
+      logger.error({ err: String(err) }, "Command expiry sweep failed");
+    });
+  }, 5_000);
 
   await app.listen(config.API_PORT, config.API_HOST);
   logger.info(
@@ -69,8 +108,10 @@ async function main(): Promise<void> {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, "Shutting down API");
+    clearInterval(expiryTimer);
     await wsServer.close();
     await app.close();
+    await redis.quit();
     await pool.end();
     process.exit(0);
   };
