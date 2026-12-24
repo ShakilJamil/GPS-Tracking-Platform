@@ -1,6 +1,9 @@
 export const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:3000/api/v1";
 
+export const WS_URL =
+  (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:3000/ws/v1";
+
 export const MAP_STYLE_URL =
   (import.meta.env.VITE_MAP_STYLE_URL as string | undefined) ??
   "https://tiles.openfreemap.org/styles/liberty";

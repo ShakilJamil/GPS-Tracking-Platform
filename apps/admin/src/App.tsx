@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE, apiFetch, formatBst } from "./api";
+import { API_BASE, apiFetch, formatBst, WS_URL } from "./api";
 import { STRINGS, type Locale } from "./i18n";
 import { LiveMapPanel, type LiveVehicleItem } from "./LiveMapPanel";
 
@@ -7,10 +7,11 @@ type Tab =
   | "map"
   | "tenants"
   | "devices"
-  | "sims"
   | "subs"
   | "geofences"
   | "alerts"
+  | "maintenance"
+  | "payments"
   | "reports"
   | "audit";
 
@@ -41,11 +42,18 @@ export function App() {
   const [alerts, setAlerts] = useState<Array<Record<string, unknown>>>([]);
   const [exportsList, setExportsList] = useState<Array<Record<string, unknown>>>([]);
   const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [reminders, setReminders] = useState<Array<Record<string, unknown>>>([]);
+  const [payments, setPayments] = useState<Array<Record<string, unknown>>>([]);
 
   const [newImei, setNewImei] = useState("");
+  const [newSimMsisdn, setNewSimMsisdn] = useState("");
+  const [newSimCarrier, setNewSimCarrier] = useState("GP");
   const [newTenantName, setNewTenantName] = useState("");
   const [newFenceName, setNewFenceName] = useState("");
   const [newFenceRadius, setNewFenceRadius] = useState("500");
+  const [drawingPoly, setDrawingPoly] = useState(false);
+  const [draftVertices, setDraftVertices] = useState<Array<[number, number]>>([]);
+  const [wsConnected, setWsConnected] = useState(false);
   const [reportType, setReportType] = useState<"trips" | "mileage" | "idle" | "alerts">("trips");
   const [reportFormat, setReportFormat] = useState<"xlsx" | "pdf">("xlsx");
 
@@ -68,6 +76,8 @@ export function App() {
       if (tab === "subs" && isAdmin) setSubs(await apiFetch("/admin/subscriptions", { token }));
       if (tab === "geofences") setGeofences(await apiFetch("/geofences", { token }));
       if (tab === "alerts") setAlerts(await apiFetch("/alerts", { token }));
+      if (tab === "maintenance") setReminders(await apiFetch("/maintenance", { token }));
+      if (tab === "payments" && isAdmin) setPayments(await apiFetch("/admin/payments", { token }));
       if (tab === "reports") setExportsList(await apiFetch("/reports/exports", { token }));
       if (tab === "audit" && isAdmin) setAuditLogs(await apiFetch("/admin/audit-logs", { token }));
     } catch (err) {
@@ -78,6 +88,47 @@ export function App() {
   useEffect(() => {
     void loadTab();
   }, [loadTab]);
+
+  // Live WebSocket `/ws/v1` subscription (first-frame JWT auth, never query string)
+  useEffect(() => {
+    if (!token) return;
+    const ws = new WebSocket(WS_URL);
+    ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data)) as { type: string; data?: { vehicleId: string; lat: number; lng: number; speedKph: number; status: string; deviceTime: string } };
+        if (msg.type === "auth.ok") {
+          setWsConnected(true);
+          ws.send(JSON.stringify({ type: "subscribe", scope: "fleet" }));
+        } else if (msg.type === "position.delta" && msg.data) {
+          const d = msg.data;
+          setLive((prev) =>
+            prev.map((v) =>
+              v.vehicleId === d.vehicleId
+                ? {
+                    ...v,
+                    lat: d.lat,
+                    lng: d.lng,
+                    speedKph: d.speedKph,
+                    status: d.status,
+                    deviceTime: d.deviceTime,
+                    mapLinks: {
+                      geoUri: `geo:${d.lat.toFixed(6)},${d.lng.toFixed(6)}?q=${d.lat.toFixed(6)},${d.lng.toFixed(6)}`,
+                      osmUrl: `https://www.openstreetmap.org/?mlat=${d.lat.toFixed(6)}&mlon=${d.lng.toFixed(6)}#map=16/${d.lat.toFixed(6)}/${d.lng.toFixed(6)}`,
+                    },
+                  }
+                : v,
+            ),
+          );
+        }
+      } catch {
+        // ignore malformed WS frame
+      }
+    };
+    ws.onclose = () => setWsConnected(false);
+    ws.onerror = () => setWsConnected(false);
+    return () => ws.close();
+  }, [token]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -127,6 +178,8 @@ export function App() {
           {isAdmin && <button className={tab === "subs" ? "active" : ""} onClick={() => setTab("subs")}>{t.tabSubs}</button>}
           <button className={tab === "geofences" ? "active" : ""} onClick={() => setTab("geofences")}>{t.tabGeofences}</button>
           <button className={tab === "alerts" ? "active" : ""} onClick={() => setTab("alerts")}>{t.tabAlerts}</button>
+          <button className={tab === "maintenance" ? "active" : ""} onClick={() => setTab("maintenance")}>Maintenance</button>
+          {isAdmin && <button className={tab === "payments" ? "active" : ""} onClick={() => setTab("payments")}>Payments</button>}
           <button className={tab === "reports" ? "active" : ""} onClick={() => setTab("reports")}>{t.tabReports}</button>
           {isAdmin && <button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>{t.tabAudit}</button>}
         </nav>
@@ -140,7 +193,7 @@ export function App() {
 
       <main className="content">
         <header className="topbar">
-          <h2>{tab.toUpperCase()}</h2>
+          <h2>{tab.toUpperCase()} {wsConnected ? "· LIVE" : ""}</h2>
           <button className="btn-secondary" onClick={() => void loadTab()}>{t.refresh}</button>
         </header>
         {error && <div className="error-box">{error}</div>}
@@ -212,10 +265,59 @@ export function App() {
                 </button>
               </div>
             )}
+            {isAdmin && (
+              <div className="inline-form">
+                <input placeholder="SIM MSISDN (+8801...)" value={newSimMsisdn} onChange={(e) => setNewSimMsisdn(e.target.value)} />
+                <select value={newSimCarrier} onChange={(e) => setNewSimCarrier(e.target.value)}>
+                  <option value="GP">GP</option>
+                  <option value="Robi">Robi</option>
+                  <option value="BL">BL</option>
+                  <option value="Teletalk">Teletalk</option>
+                </select>
+                <button
+                  className="btn-secondary"
+                  onClick={async () => {
+                    if (!newSimMsisdn.trim()) return;
+                    await apiFetch("/admin/sims", {
+                      token,
+                      method: "POST",
+                      body: JSON.stringify({ msisdn: newSimMsisdn.trim(), carrier: newSimCarrier }),
+                    });
+                    setNewSimMsisdn("");
+                    await loadTab();
+                  }}
+                >
+                  Add SIM
+                </button>
+              </div>
+            )}
             <DataTable
-              headers={["IMEI", "Protocol", "Status", "Relay", "Speed Limit"]}
+              headers={["IMEI", "Protocol", "Status", "Relay", "Speed Limit", "Action"]}
               empty={t.noData}
-              rows={devices.map((d) => [String(d.imei), String(d.protocol), String(d.status), String(d.relayState), `${String(d.cutoffSpeedLimitKph)} km/h`])}
+              rows={devices.map((d) => [
+                String(d.imei),
+                String(d.protocol),
+                String(d.status),
+                String(d.relayState),
+                `${String(d.cutoffSpeedLimitKph)} km/h`,
+                isAdmin ? (
+                  <button
+                    key={String(d.id)}
+                    className="btn-secondary"
+                    onClick={async () => {
+                      const nextStatus = d.status === "suspended" ? "active" : "suspended";
+                      await apiFetch(`/admin/devices/${String(d.id)}`, {
+                        token,
+                        method: "PATCH",
+                        body: JSON.stringify({ status: nextStatus }),
+                      });
+                      await loadTab();
+                    }}
+                  >
+                    {d.status === "suspended" ? "Activate" : "Suspend"}
+                  </button>
+                ) : "-",
+              ])}
             />
             <h3>SIM Inventory</h3>
             <DataTable
@@ -258,13 +360,102 @@ export function App() {
                   await loadTab();
                 }}
               >
-                {t.create} (Dhaka circle)
+                {t.create} (circle)
               </button>
+              <button
+                className="btn-secondary"
+                onClick={() => {
+                  setDrawingPoly((v) => !v);
+                  if (drawingPoly) setDraftVertices([]);
+                }}
+              >
+                {drawingPoly ? "Cancel polygon" : "Draw polygon"}
+              </button>
+              {drawingPoly && draftVertices.length >= 3 && (
+                <button
+                  className="btn-primary"
+                  onClick={async () => {
+                    if (!newFenceName.trim()) {
+                      setError("Enter geofence name first");
+                      return;
+                    }
+                    await apiFetch("/geofences", {
+                      token,
+                      method: "POST",
+                      body: JSON.stringify({
+                        name: newFenceName.trim(),
+                        shapeType: "polygon",
+                        polygon: draftVertices,
+                      }),
+                    });
+                    setNewFenceName("");
+                    setDraftVertices([]);
+                    setDrawingPoly(false);
+                    await loadTab();
+                  }}
+                >
+                  Save polygon ({draftVertices.length} pts)
+                </button>
+              )}
             </div>
+            {drawingPoly && (
+              <LiveMapPanel
+                vehicles={live}
+                attribution={t.attribution}
+                drawingPolygon
+                draftVertices={draftVertices}
+                onAddVertex={(pt) => setDraftVertices((prev) => [...prev, pt])}
+              />
+            )}
             <DataTable
               headers={["Name", "Shape", "Radius (m)", "Enter", "Exit"]}
               empty={t.noData}
               rows={geofences.map((g) => [String(g.name), String(g.shapeType), String(g.radiusM ?? "-"), g.alertOnEnter ? "Yes" : "No", g.alertOnExit ? "Yes" : "No"])}
+            />
+          </>
+        )}
+
+        {tab === "maintenance" && (
+          <DataTable
+            headers={["Title", "Category", "Due (BST)", "Overdue", "Status"]}
+            empty={t.noData}
+            rows={reminders.map((r) => [
+              String(r.title),
+              String(r.category),
+              r.dueDate ? formatBst(String(r.dueDate)) : "-",
+              r.overdue ? "YES" : "No",
+              r.completedAt ? "Done" : (
+                <button
+                  key={String(r.id)}
+                  className="btn-secondary"
+                  onClick={async () => {
+                    await apiFetch(`/maintenance/${String(r.id)}/complete`, { token, method: "POST" });
+                    await loadTab();
+                  }}
+                >
+                  Complete
+                </button>
+              ),
+            ])}
+          />
+        )}
+
+        {tab === "payments" && isAdmin && (
+          <>
+            <p style={{ fontSize: 13, color: "#64748b", margin: 0 }}>
+              Manual payment ledger (cash / bank / verified MFS reference). Live bKash/Nagad checkout awaits merchant credentials &amp; API docs.
+            </p>
+            <DataTable
+              headers={["Tenant ID", "Provider", "Ref", "Amount (BDT)", "Status", "Time (BST)"]}
+              empty={t.noData}
+              rows={payments.map((p) => [
+                String(p.tenantId),
+                String(p.provider),
+                String(p.externalRef ?? "-"),
+                String(p.amountBdt),
+                String(p.status),
+                formatBst(String(p.createdAt)),
+              ])}
             />
           </>
         )}
